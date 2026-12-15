@@ -8,6 +8,16 @@ nothing changes until you confirm.
 - **Demo video:** _to be added_
 - **Team:** _team name, team ID and members to be added_
 
+![The home page: the "n" of "window" is an opening onto the 3D clinic](docs/home.webp)
+
+| The clinic is the calendar | The assistant, with your doctor |
+|---|---|
+| ![Three floors of windows, one lit because it is taken](docs/clinic.webp) | ![The chat beside a 3D model of Dr. Nadia and the patient's visits](docs/assistant.webp) |
+
+![Choosing a day and a window in the calendar](docs/calendar.webp)
+
+**In three lines:** You say it your way. The clinic's schedule decides what is possible. Nothing moves until you say yes.
+
 ## The problem
 
 Patients think in sentences: "I'm busy the day after tomorrow, move me to Friday." Clinics run
@@ -117,6 +127,9 @@ and demo data are created on first start.
 | `lib/reader.ts` | Dates, times, yes/no, emergencies and the backup reader |
 | `lib/assistant.ts` | One chat turn, and every sentence the assistant says |
 | `lib/session.ts` | Login cookie and role checks |
+| `lib/speech.ts` | What an answer sounds like when read aloud |
+| `components/scene.ts`, `components/rooms.ts` | The 3D clinic and the doctors' rooms |
+| `scripts/judge.mjs` | Plays the judge's tests against any running copy |
 
 ## Known limitations
 
@@ -125,6 +138,9 @@ and demo data are created on first start.
 - Simple mode understands common requests only.
 - Free AI models have daily limits.
 - Roman Urdu is supported; Urdu script is not yet.
+- Speech uses the browser's recogniser and the device's voices, so it depends on both. Without them the chat works as usual.
+- Vague times such as "any time in the morning" are not understood precisely yet.
+- The demo accounts and their password are public by design, and all data is fictional.
 
 ## What we would build next
 
