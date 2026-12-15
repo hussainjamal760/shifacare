@@ -40,7 +40,7 @@ nobody agreed to. ShifaCare keeps the easy conversation and removes the guessing
 - "What I checked" under each answer: what was understood, then every rule in order, so anyone can see the decision is the schedule's and not the AI's
 - A calendar of windows: pick a day, tap a window, confirm in the chat
 - The doctor you are talking about, as a 3D model beside the chat, with that day's six windows behind them
-- Voice typing, where the browser supports it
+- Booking by voice: speak a request and the answer is spoken back, in English or Roman Urdu, including the free times. A switch reads every answer aloud, and each answer has its own Listen button. It uses the device's own voices, so quality varies
 - My appointments, updated at once, with Add to calendar
 - Reception: every visit, filters by doctor and date, change history, a live day board, and Reset demo data
 - Doctor screen with that doctor's own schedule

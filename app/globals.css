@@ -248,7 +248,7 @@ input:focus, select:focus, textarea:focus { outline: 3px solid var(--light); out
 .side .tab { flex: 1; width: auto; }
 
 .chat { display: flex; flex-direction: column; min-height: 0; overflow: hidden; border-radius: var(--r-panel); background: var(--surface); }
-.chat-log { flex: 1; overflow-y: auto; overscroll-behavior: contain; display: flex; flex-direction: column; gap: 22px; padding: 32px max(clamp(16px, 4vw, 48px), calc((100% - 760px) / 2)); }
+.chat-log { position: relative; flex: 1; overflow-y: auto; overscroll-behavior: contain; display: flex; flex-direction: column; gap: 22px; padding: 32px max(clamp(16px, 4vw, 48px), calc((100% - 760px) / 2)); }
 .chat-log:focus-visible { outline-offset: -3px; }
 .bubble { align-self: flex-end; justify-self: end; max-width: min(85%, 520px); padding: 12px 18px; border-radius: var(--r-panel) var(--r-panel) 4px var(--r-panel); background: var(--ink); color: var(--surface); overflow-wrap: anywhere; }
 .answer { display: grid; justify-items: start; gap: 14px; max-width: 620px; overflow-wrap: anywhere; }
@@ -299,7 +299,24 @@ input:focus, select:focus, textarea:focus { outline: 3px solid var(--light); out
 .idea { min-height: 46px; padding: 10px 20px; border: 1.5px solid var(--ink); border-radius: var(--r-panel) var(--r-panel) 4px var(--r-panel); background: transparent; text-align: left; transition: background-color .15s; }
 .idea:hover { background: var(--light); }
 
+.chat-top { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 48px; padding: 2px 18px; border-bottom: 1px solid var(--line); }
+.aloud { display: inline-flex; align-items: center; gap: 10px; min-height: 44px; padding: 0; border: 0; background: none; font-size: 15px; }
+.aloud i { position: relative; width: 42px; height: 24px; border: 1.5px solid var(--edge); border-radius: 12px; background: #fff; transition: background-color .2s, border-color .2s; }
+.aloud i::after { content: ""; position: absolute; top: 3px; left: 3px; width: 15px; height: 15px; border-radius: 50%; background: var(--edge); transition: transform .2s, background-color .2s; }
+.aloud[aria-checked="true"] i { border-color: var(--ink); background: var(--light); }
+.aloud[aria-checked="true"] i::after { background: var(--ink); transform: translateX(18px); }
+.after { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 0 20px; width: 100%; }
+.listen { display: inline-flex; align-items: center; gap: 8px; min-height: 32px; padding: 0; border: 0; background: none; color: var(--soft); font-size: 14px; line-height: 20px; text-decoration: underline; text-underline-offset: 4px; }
+.listen:hover { color: var(--ink); }
+.listen.on { color: var(--ink); font-weight: 600; }
+.emergency .listen { color: var(--danger); }
+.bars { display: inline-flex; align-items: center; gap: 2px; height: 14px; }
+.bars i { width: 3px; height: 6px; border-radius: 2px; background: currentColor; } .bars i:nth-child(2) { height: 12px; }
+.listen.on .bars i { animation: talk .7s ease-in-out infinite alternate; } .listen.on .bars i:nth-child(2) { animation-delay: .2s; } .listen.on .bars i:nth-child(3) { animation-delay: .4s; }
+@keyframes talk { to { transform: scaleY(2); } }
+.mic:disabled { opacity: .55; cursor: not-allowed; }
 .checks { font-size: 14px; line-height: 20px; }
+.checks[open] { flex: 1 0 100%; }
 .checks summary { display: inline-flex; align-items: center; min-height: 32px; color: var(--soft); cursor: pointer; text-decoration: underline; text-underline-offset: 4px; }
 .checks summary::marker, .checks summary::-webkit-details-marker { content: ""; display: none; }
 .checks ol { display: grid; gap: 8px; margin-top: 6px; padding: 14px 18px; border: 1px solid var(--line); border-radius: var(--r-control); }
@@ -431,7 +448,7 @@ input:focus, select:focus, textarea:focus { outline: 3px solid var(--light); out
   .room-title { position: static; padding: 10px 10px 0 0; }
   .room-title p, .room-switch, .room-note { display: none; }
   .doctor-name { font-size: 27px; gap: 10px; } .doctor-name .plus { width: 26px; height: 26px; }
-  .visits { position: static; max-height: none; padding: 4px 10px 10px 0; border: 0; background: none; }
+  .visits { position: relative; inset: auto; max-height: none; padding: 4px 10px 10px 0; border: 0; background: none; }
   .visits h2 { font: 600 14px/20px var(--text); letter-spacing: 0; }
   .visits .empty { margin: 0; font-size: 14px; line-height: 20px; }
   .visit-list { margin-top: 4px; }

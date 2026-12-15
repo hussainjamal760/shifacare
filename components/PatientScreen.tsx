@@ -14,6 +14,7 @@ import Calendar, { type Choice } from "./Calendar.tsx";
 import Panel from "./Panel.tsx";
 import { Checking, Pane } from "./parts.tsx";
 import type { Rooms } from "./rooms.ts";
+import { useSpeaker } from "./useSpeaker.ts";
 
 gsap.registerPlugin(useGSAP, Flip, MotionPathPlugin, SplitText);
 
@@ -53,6 +54,7 @@ export default function PatientScreen({ initial }: { initial: PatientState }) {
   const working = useRef(false);
   const rooms = useRef<Rooms | null>(null);
   const { appointments, messages, doctors } = state;
+  const speaker = useSpeaker(messages);
 
   const upcoming = useMemo(() => appointments.filter((a) => a.status === "BOOKED"), [appointments]);
   const cancelled = appointments.filter((a) => a.status === "CANCELLED");
@@ -85,7 +87,7 @@ export default function PatientScreen({ initial }: { initial: PatientState }) {
     if (!box) return;
     // Show the newest exchange from its start, so a long answer is never cut off at the top.
     const question = [...box.querySelectorAll<HTMLElement>(".bubble")].at(-1);
-    const bottom = box.scrollHeight - box.clientHeight, top = question ? question.offsetTop - box.offsetTop - 16 : bottom;
+    const bottom = box.scrollHeight - box.clientHeight, top = question ? question.getBoundingClientRect().top - box.getBoundingClientRect().top + box.scrollTop - 16 : bottom;
     box.scrollTo({ top: messages.at(-1)?.from === "assistant" && !sent ? Math.min(top, bottom) : bottom, behavior: calm() ? "auto" : "smooth" });
   }, [messages.length, steps.length, sent, failure]);
 
@@ -106,10 +108,13 @@ export default function PatientScreen({ initial }: { initial: PatientState }) {
     return () => { clearInterval(timer); document.removeEventListener("visibilitychange", refresh); };
   }, [apply]);
 
-  async function send(text: string, pick?: Choice) {
+  /** A spoken request gets a spoken answer. */
+  async function send(text: string, pick?: Choice, aloud = false) {
     const message = text.trim();
     if (!message || working.current) return;
     working.current = true;
+    speaker.hush();
+    speaker.answerAloud.current = aloud;
     setBusy(true); setFailure(null); setSent(message); setDraft(""); setLooking(null);
     setSteps(["Sending your message..."]);
     rooms.current?.react("checking");
@@ -144,7 +149,7 @@ export default function PatientScreen({ initial }: { initial: PatientState }) {
     } catch (error) {
       const text = error instanceof Error && /[.]$/.test(error.message) ? error.message : "The connection dropped. Check My appointments, then try again.";
       rooms.current?.react("idle");
-      setFailure({ text, retry: () => send(message, pick) });
+      setFailure({ text, retry: () => send(message, pick, aloud) });
       const r = await fetch("/api/me", { cache: "no-store" }).catch(() => null);
       if (r?.ok) apply(await r.json());
     } finally {
@@ -157,6 +162,7 @@ export default function PatientScreen({ initial }: { initial: PatientState }) {
   async function decide(p: Proposal, decision: "confirm" | "decline", from: HTMLElement) {
     if (working.current) return;
     working.current = true;
+    speaker.hush();
     setDeciding(decision); setFailure(null);
     const start = from.getBoundingClientRect();
     try {
@@ -212,10 +218,17 @@ export default function PatientScreen({ initial }: { initial: PatientState }) {
 
         <section className="chat" aria-label="Booking assistant">
           <h1 className="sr-only">Booking assistant</h1>
+          {speaker.able && (
+            <div className="chat-top">
+              <button type="button" role="switch" aria-checked={speaker.always} className="aloud" onClick={() => speaker.setAlways(!speaker.always)}><i aria-hidden="true" />Read answers aloud</button>
+              {speaker.speaking !== null && <button type="button" className="link" onClick={speaker.hush}>Stop speaking</button>}
+            </div>
+          )}
           <div className="chat-log" ref={log} role="log" aria-live="polite" tabIndex={0} aria-label="Conversation">
             {!messages.length && !sent && <Welcome name={state.user.name} visit={upcoming[0]} onAsk={(t) => send(t)} onCalendar={() => setPanel("calendar")} />}
             {messages.map((m, i) => (
               <Message key={m.id} message={m} doctors={doctors} last={i === messages.length - 1} busy={busy || deciding !== null} deciding={deciding} onMeet={meet}
+                speaking={speaker.speaking === m.id} onListen={speaker.able ? () => (speaker.speaking === m.id ? speaker.hush() : speaker.say(m)) : undefined}
                 onPick={(c) => send(c.send, { slot: c.slot, visit: c.visit, doctor: c.doctor, watch: c.watch })} onDecide={decide} onRetry={(t) => send(t)} />
             ))}
             {sent && <p className="bubble">{sent}</p>}
@@ -237,7 +250,7 @@ export default function PatientScreen({ initial }: { initial: PatientState }) {
             <textarea id="message" ref={input} rows={1} maxLength={600} value={draft} placeholder="Type your request" autoComplete="off"
               onChange={(e) => setDraft(e.target.value)}
               onKeyDown={(e) => { if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); send(draft); } }} />
-            <Voice onWords={(t) => { setDraft(t); input.current?.focus(); }} />
+            <Voice busy={busy} onStart={() => { speaker.hush(); speaker.unlock(); }} onWords={setDraft} onDone={(t) => send(t, undefined, true)} />
             <button className="button primary" disabled={busy || !draft.trim()}>Send</button>
           </form>
         </section>
@@ -356,28 +369,32 @@ function DoctorSheet({ doctor, clinicDate, taken, visit, onChoose, onCalendar }:
   );
 }
 
-/** Speech to text, using the browser's own recogniser where it has one. Nothing is sent until the patient presses Send. */
-function Voice({ onWords }: { onWords: (text: string) => void }) {
+/** Speech to text with the browser's own recogniser. The request is sent when the patient stops talking; nothing is booked without a clear yes. */
+function Voice({ busy, onStart, onWords, onDone }: { busy: boolean; onStart: () => void; onWords: (text: string) => void; onDone: (text: string) => void }) {
   const [able, setAble] = useState(false);
   const [on, setOn] = useState(false);
   const [problem, setProblem] = useState("");
   const ear = useRef<any>(null);
-  useEffect(() => { const w = window as any; setAble(Boolean(w.SpeechRecognition ?? w.webkitSpeechRecognition)); return () => ear.current?.abort(); }, []);
+  const done = useRef(onDone);
+  useEffect(() => { done.current = onDone; });
+  useEffect(() => { const w = window as any; setAble(Boolean(w.SpeechRecognition ?? w.webkitSpeechRecognition)); return () => { if (ear.current) ear.current.onend = null; ear.current?.abort(); }; }, []);
   if (!able) return null;
   const toggle = () => {
     if (on) return ear.current?.stop();
+    onStart(); // stop talking before listening, or it would hear itself
     const w = window as any, r = new (w.SpeechRecognition ?? w.webkitSpeechRecognition)();
+    let heard = "", failed = false;
     r.lang = "en-IN"; // writes both English and Urdu words in Latin letters
     r.interimResults = true;
-    r.onresult = (e: any) => onWords([...e.results].map((x: any) => x[0].transcript).join(" "));
-    r.onerror = (e: any) => setProblem(e.error === "not-allowed" ? "Allow the microphone to speak your request." : e.error === "aborted" ? "" : "I couldn't hear that. Try again, or type it.");
-    r.onend = () => setOn(false);
+    r.onresult = (e: any) => { heard = [...e.results].map((x: any) => x[0].transcript).join(" ").trim(); onWords(heard); };
+    r.onerror = (e: any) => { failed = true; setProblem(e.error === "not-allowed" ? "Allow the microphone to speak your request." : e.error === "aborted" ? "" : "I couldn't hear that. Try again, or type it."); };
+    r.onend = () => { setOn(false); if (heard && !failed) done.current(heard); };
     ear.current = r;
     setProblem(""); setOn(true);
     r.start();
   };
   return <>
-    <button type="button" className={on ? "mic on" : "mic"} onClick={toggle} aria-pressed={on} aria-label={on ? "Stop listening" : "Speak your request"}>
+    <button type="button" className={on ? "mic on" : "mic"} disabled={busy} onClick={toggle} aria-pressed={on} aria-label={on ? "Stop listening" : "Speak your request"}>
       <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3" /><path d="M5.5 11.5a6.5 6.5 0 0 0 13 0M12 18v3" /></svg>
     </button>
     <span className="mic-note" role="status">{on ? "Listening..." : problem}</span>
@@ -406,9 +423,10 @@ function Welcome({ name, visit, onAsk, onCalendar }: { name: string; visit?: App
 type MessageProps = {
   message: ChatMessage; doctors: Doctor[]; last: boolean; busy: boolean; deciding: "confirm" | "decline" | null; onMeet: (id: number) => void;
   onPick: (c: Chip) => void; onDecide: (p: Proposal, d: "confirm" | "decline", from: HTMLElement) => void; onRetry: (t: string) => void;
+  speaking: boolean; onListen?: () => void;
 };
 
-function Message({ message, doctors, last, busy, deciding, onMeet, onPick, onDecide, onRetry }: MessageProps) {
+function Message({ message, doctors, last, busy, deciding, onMeet, onPick, onDecide, onRetry, speaking, onListen }: MessageProps) {
   const root = useRef<HTMLDivElement>(null);
   useGSAP(() => { if (last && root.current && !calm()) gsap.from(root.current.children, { y: 18, autoAlpha: 0, duration: 0.4, stagger: 0.07, ease: "power2.out", clearProps: "all" }); }, { scope: root });
   if (message.from === "patient") return <p className="bubble"><span className="sr-only">You: </span>{message.text}</p>;
@@ -425,12 +443,15 @@ function Message({ message, doctors, last, busy, deciding, onMeet, onPick, onDec
           {card.chips.map((c) => <li key={c.label}><button className={c.watch ? "chip watch" : "chip"} disabled={busy} onClick={() => onPick(c)}>{c.slot && <Pane />}{c.label}</button></li>)}
         </ul>
       )}
-      {card?.checks && (
-        <details className="checks">
-          <summary>What I checked</summary>
-          <ol>{card.checks.map((c) => <li key={c.text} className={c.ok ? "ok" : "no"}><span className="sr-only">{c.ok ? "Passed: " : "Stopped here: "}</span>{c.text}</li>)}</ol>
-        </details>
-      )}
+      <div className="after">
+        {onListen && <button type="button" className={speaking ? "listen on" : "listen"} onClick={onListen}><span className="bars" aria-hidden="true"><i /><i /><i /></span>{speaking ? "Stop" : "Listen"}</button>}
+        {card?.checks && (
+          <details className="checks">
+            <summary>What I checked</summary>
+            <ol>{card.checks.map((c) => <li key={c.text} className={c.ok ? "ok" : "no"}><span className="sr-only">{c.ok ? "Passed: " : "Stopped here: "}</span>{c.text}</li>)}</ol>
+          </details>
+        )}
+      </div>
     </div>
   );
 }
