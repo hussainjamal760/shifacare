@@ -3,7 +3,7 @@
 //  2. Dates: every date the model returns is checked against the words the patient used.
 //  3. Backup: if every model is down, this keeps common requests working.
 import type { Appointment, ChatContext, Lang } from "./types.ts";
-import { MONTHS, addDays, clinicToday, dateOf, isDate, toTime, weekday } from "./dates.ts";
+import { MONTHS, addDays, clinicToday, dateOf, isDate, toTime, upcomingWeekday, weekday } from "./dates.ts";
 
 export type Action = "book" | "reschedule" | "cancel" | "availability" | "list" | "doctors" | "emergency" | "privacy" | "medical" | "greeting" | "unclear";
 export type Intent = {
@@ -76,10 +76,7 @@ const MONTH = `(?:${MONTHS.map((m) => `${m.slice(0, 3).toLowerCase()}(?:${m.slic
 const monthNumber = (name: string) => MONTHS.findIndex((m) => m.toLowerCase().startsWith(name.slice(0, 3))) + 1;
 
 /** The nearest such day after today. Someone who means today says "today". */
-export function upcomingDay(day: number): string {
-  const gap = (day - weekday(clinicToday()) + 7) % 7 || 7;
-  return addDays(clinicToday(), gap);
-}
+export const upcomingDay = (day: number) => upcomingWeekday(clinicToday(), day);
 /** The day in the following calendar week (weeks start on Monday). */
 export function dayNextWeek(day: number): string {
   const today = clinicToday();

@@ -51,3 +51,5 @@ export const shortDate = (date: string) =>
 export const longStart = (start: string) => `${longDate(dateOf(start))} at ${timeOf(start)}`;
 /** "Fri 18 Dec, 11:00" */
 export const shortStart = (start: string) => `${shortDate(dateOf(start))}, ${timeOf(start)}`;
+/** The next given weekday strictly after a date. */
+export const upcomingWeekday = (from: string, day: number) => addDays(from, (day - weekday(from) + 7) % 7 || 7);
