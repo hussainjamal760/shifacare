@@ -204,3 +204,15 @@ export async function staffAppointments(q: Queryable, doctorId: number | null = 
     })),
   }));
 }
+
+/** Taken slots for the next working days, as "doctorId start". Times only: no patient is named or counted. */
+export async function takenSlots(q: Queryable, days: string[]): Promise<string[]> {
+  const rows = await q.query(`SELECT doctor_id, ${TS("starts_at")} AS start FROM appointments WHERE status = 'BOOKED' AND starts_at >= $1::date AND starts_at < $2::date + 1`, [days[0], days.at(-1)]);
+  return rows.map((r) => `${r.doctor_id} ${r.start}`);
+}
+
+export function workingDays(count: number): string[] {
+  const days: string[] = [];
+  for (let d = clinicToday(); days.length < count; d = addDays(d, 1)) if (!isWeekend(d)) days.push(d);
+  return days;
+}

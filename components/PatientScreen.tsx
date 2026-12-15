@@ -7,7 +7,7 @@ import type { Appointment, ChatMessage, Chip, Doctor, PatientState, Proposal } f
 import { clockAfter, downloadVisit } from "@/lib/calendar.ts";
 import { dateOf, longDate, shortDate, timeOf } from "@/lib/dates.ts";
 import AppHeader from "./AppHeader.tsx";
-import { Pen, Socket } from "./parts.tsx";
+import { Checking, Pane } from "./parts.tsx";
 
 gsap.registerPlugin(Flip, MotionPathPlugin);
 
@@ -117,7 +117,7 @@ export default function PatientScreen({ initial }: { initial: PatientState }) {
       const next: PatientState = body;
       const saved = next.messages.some((m) => m.card?.proposal?.id === p.id && m.card.proposal.status === "CONFIRMED");
       apply(next);
-      if (decision === "confirm" && saved && p.kind !== "CANCEL") requestAnimationFrame(() => dropBall(start, next.appointments, p));
+      if (decision === "confirm" && saved && p.kind !== "CANCEL") requestAnimationFrame(() => lightWindow(start, next.appointments, p));
     } catch (error) {
       setFailure({ text: error instanceof Error && /[.]$/.test(error.message) ? error.message : "The connection dropped. Check My appointments before trying again." });
     } finally {
@@ -143,7 +143,7 @@ export default function PatientScreen({ initial }: { initial: PatientState }) {
             {sent && <p className="bubble">{sent}</p>}
             {busy && (
               <div className="steps" role="status">
-                <Pen />
+                <Checking />
                 <ul>{steps.map((s, i) => <li key={`${i}${s}`} className={i === steps.length - 1 ? "now" : "past"}>{s}</li>)}</ul>
               </div>
             )}
@@ -181,29 +181,28 @@ export default function PatientScreen({ initial }: { initial: PatientState }) {
   );
 }
 
-/** The ball leaves the Confirm button and lands in the visit it just booked. */
-function dropBall(from: DOMRect, appointments: Appointment[], p: Proposal) {
+/** A light leaves the Confirm button and comes on in the window it just booked. */
+function lightWindow(from: DOMRect, appointments: Appointment[], p: Proposal) {
   const saved = appointments.find((a) => a.status === "BOOKED" && a.doctorId === p.doctorId && a.start === p.newStart);
-  const target = saved && document.querySelector<HTMLElement>(`[data-visit="${saved.id}"] .socket`);
+  const target = saved && document.querySelector<HTMLElement>(`[data-visit="${saved.id}"] .pane`);
   if (!target || calm()) return;
   const to = target.getBoundingClientRect();
   if (to.width === 0) return;
-  const ball = document.createElement("span");
-  ball.className = "ball travelling";
-  document.body.append(ball);
+  const light = Object.assign(document.createElement("span"), { className: "pane lit travelling" });
+  document.body.append(light);
   const a = { x: from.left + from.width / 2, y: from.top + from.height / 2 }, b = { x: to.left + to.width / 2, y: to.top + to.height / 2 };
-  const real = target.querySelector(".ball");
-  gsap.set(real, { opacity: 0 });
-  gsap.set(ball, { xPercent: -50, yPercent: -50, ...a });
-  gsap.timeline({ onComplete: () => { gsap.set(real, { clearProps: "opacity" }); ball.remove(); } })
-    .to(ball, { duration: 0.75, ease: "power1.in", motionPath: { path: [a, { x: (a.x + b.x) / 2, y: Math.min(a.y, b.y) - 90 }, b], curviness: 1.2 } })
-    .fromTo(target, { scale: 1.35 }, { scale: 1, duration: 0.5, ease: "bounce.out" });
+  target.classList.remove("lit");
+  gsap.set(light, { xPercent: -50, yPercent: -50, ...a });
+  gsap.timeline({ onComplete: () => light.remove() })
+    .to(light, { duration: 0.75, ease: "power2.inOut", motionPath: { path: [a, { x: (a.x + b.x) / 2, y: Math.min(a.y, b.y) - 70 }, b], curviness: 1.2 } })
+    .call(() => target.classList.add("lit"))
+    .fromTo(target, { scale: 1.5 }, { scale: 1, duration: 0.45, ease: "back.out(2)" });
 }
 
 function Visit({ visit, doctor }: { visit: Appointment; doctor: Doctor }) {
   return (
     <li className="visit" data-visit={visit.id} data-flip-id={`visit-${visit.id}`}>
-      <Socket booked />
+      <Pane lit />
       <div>
         <p className="visit-time">{timeOf(visit.start)}</p>
         <p className="visit-date">{longDate(dateOf(visit.start))}</p>
@@ -246,7 +245,7 @@ function Message({ message, doctors, last, busy, deciding, onPick, onDecide, onR
       {card?.retry && last && <button className="button quiet small" disabled={busy} onClick={() => onRetry(card.retry!)}>Try again</button>}
       {card?.chips && last && (
         <ul className="chips">
-          {card.chips.map((c) => <li key={c.label}><button className="chip" disabled={busy} onClick={() => onPick(c)}>{c.slot && <Socket />}{c.label}</button></li>)}
+          {card.chips.map((c) => <li key={c.label}><button className="chip" disabled={busy} onClick={() => onPick(c)}>{c.slot && <Pane />}{c.label}</button></li>)}
         </ul>
       )}
     </div>

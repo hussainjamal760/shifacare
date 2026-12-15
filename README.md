@@ -1,4 +1,4 @@
-# ShifaCare: your visit, on the half hour
+# ShifaCare: every visit has its own window
 
 Book, move or cancel a clinic visit by writing the way you talk, in English or Roman Urdu.
 The assistant works out what you mean, the clinic's database decides what is possible, and
@@ -40,22 +40,21 @@ nobody agreed to. ShifaCare keeps the easy conversation and removes the guessing
 - Reception: every visit, filters by doctor and date, change history, a live day board, and Reset demo data
 - Doctor screen with that doctor's own schedule
 
-## The theme: a clock that moved every half hour
+## The theme: the house of windows
 
-In 1206 the engineer Ismail al-Jazari described an elephant-shaped water clock. A pierced bowl
-took half an hour to sink; then a ball dropped, the figures moved and the cycle began again,
-while a scribe's pen marked the minutes. Our clinic also runs on half-hour slots, so each part
-has a job in the interface:
+A visit is a window of time, so our clinic is a building whose windows are its calendar. Each floor
+is a doctor, each window is a half hour, and a lit window is taken. The home page reads the real
+schedule, so the model always shows the truth, without naming anyone.
 
-- **The ball is a booked visit.** It sits in one socket, so a slot visibly belongs to one person.
-- **The scribe's pen shows progress** while the assistant checks.
-- **The scribe's record is the change history.**
+The building follows the bimaristans, the courtyard hospitals of the medieval Islamic world. You
+enter through the "n" in the word "window" and fly past four dates: Ibn Sina's Canon of Medicine
+(finished around 1025), Nur al-Din's hospital in Damascus (1154), the Cairo hospital that Sultan
+Qalawun built after being treated in Damascus (1284), and ours.
 
-The drawing is a simplified interpretation, and accounts of the mechanism differ in small
-details. Sources:
-[University of Bern](https://trail.unibe.ch/nacht_der_forschung/the_elephant_clock/index_eng.html),
-[Google Arts & Culture](https://artsandculture.google.com/story/pAXRB_VVgvZHKw),
-[Wikipedia](https://en.wikipedia.org/wiki/Elephant_clock).
+The 3D city is built in code with Three.js; there are no image or model files. Sources:
+[AramcoWorld](https://www.aramcoworld.com/articles/2017/the-islamic-roots-of-the-modern-hospital),
+[Nur al-Din Bimaristan](https://en.wikipedia.org/wiki/Nur_al-Din_Bimaristan),
+[The Canon of Medicine](https://en.wikipedia.org/wiki/The_Canon_of_Medicine).
 The design system is in [DESIGN.md](DESIGN.md).
 
 ## Demo logins
@@ -73,7 +72,7 @@ Password for every account: `Demo123!`
 
 ## Stack
 
-Next.js and TypeScript, Postgres on Neon, GSAP and Lenis for motion, hosted on Vercel.
+Next.js and TypeScript, Postgres on Neon, Three.js for the 3D city, GSAP and Lenis for motion, hosted on Vercel.
 Claude reads the messages, with OpenRouter, Gemini and Groq supported as backups.
 
 ## Run it

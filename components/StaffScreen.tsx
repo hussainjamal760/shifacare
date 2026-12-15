@@ -5,7 +5,7 @@ import type { StaffState } from "@/lib/staff.ts";
 import type { Change, Doctor } from "@/lib/types.ts";
 import { SLOT_MINUTES, addDays, dateOf, isWeekend, longDate, shortDate, shortStart, timeOf, toMinutes, toTime, weekday } from "@/lib/dates.ts";
 import AppHeader from "./AppHeader.tsx";
-import { Socket } from "./parts.tsx";
+import { Pane } from "./parts.tsx";
 
 const REFRESH_MS = 3000;
 
@@ -127,7 +127,7 @@ export default function StaffScreen({ mode, name, initial }: { mode: "reception"
                     <td data-label="Doctor">{state.doctors.find((d) => d.id === a.doctorId)?.name}</td>
                     <td data-label="Date">{shortDate(dateOf(a.start))} {a.start.slice(0, 4)}</td>
                     <td data-label="Time">{timeOf(a.start)}</td>
-                    <td data-label="Status"><span className={`status ${a.status.toLowerCase()}`}><Socket booked={a.status === "BOOKED"} />{a.status === "BOOKED" ? "Booked" : "Cancelled"}</span></td>
+                    <td data-label="Status"><span className={`status ${a.status.toLowerCase()}`}><Pane lit={a.status === "BOOKED"} />{a.status === "BOOKED" ? "Booked" : "Cancelled"}</span></td>
                     <td data-label="Change history">
                       {a.changes.length ? <ol className="history">{a.changes.map((c) => <li key={c.id}>{describe(c)}{now > 0 && <span>{ago(c.at, now)}</span>}</li>)}</ol> : <span className="muted">No changes</span>}
                     </td>
@@ -170,7 +170,7 @@ export default function StaffScreen({ mode, name, initial }: { mode: "reception"
   );
 }
 
-/** One doctor's day: a socket per half hour, holding the ball when someone has that slot. */
+/** One doctor's day: a window per half hour, lit when someone has that slot. */
 function Rail({ doctor, day, booked, fresh }: { doctor: Doctor; day: string; booked: StaffAppointment[]; fresh: Set<number> }) {
   const works = !isWeekend(day) && doctor.days.includes(weekday(day));
   const times: string[] = [];
@@ -182,7 +182,7 @@ function Rail({ doctor, day, booked, fresh }: { doctor: Doctor; day: string; boo
         <ol>
           {times.map((t) => {
             const a = booked.find((b) => b.doctorId === doctor.id && b.start === `${day}T${t}`);
-            return <li key={t} className={a ? (fresh.has(a.id) ? "taken fresh" : "taken") : ""}><span className="rail-time">{t}</span><Socket booked={Boolean(a)} /><span className="rail-name">{a?.patient ?? "Free"}</span></li>;
+            return <li key={t} className={a ? (fresh.has(a.id) ? "taken fresh" : "taken") : ""}><span className="rail-time">{t}</span><Pane lit={Boolean(a)} /><span className="rail-name">{a?.patient ?? "Free"}</span></li>;
           })}
         </ol>
       ) : <p className="muted">Not working this day</p>}
