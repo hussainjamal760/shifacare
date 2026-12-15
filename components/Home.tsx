@@ -27,6 +27,9 @@ const YEARS = [
 /** When each part of the journey is on screen, as a share of the scroll. */
 const AT = { through: 0.13, years: [0.15, 0.49], floors: [0.53, 0.69], windows: [0.73, 0.89], court: [0.93, 1.01] } as const;
 
+/** Where the cue takes you: each year, the doctors, the windows, the door. */
+const STOPS = [0.2, 0.28, 0.36, 0.44, 0.61, 0.81, 1];
+
 type PanelName = "login" | "doctors";
 
 export default function Home({ clinicDate, days, doctors, taken, signedIn }: Props) {
@@ -70,7 +73,7 @@ export default function Home({ clinicDate, days, doctors, taken, signedIn }: Pro
     const mm = gsap.matchMedia();
 
     mm.add("(prefers-reduced-motion: no-preference)", () => {
-      const journey = $(".journey"), stage = $(".stage"), hole = $<SVGPathElement>(".hole"), shutters = $<SVGPathElement>(".shutters"), clip = $<SVGPathElement>("#opening path"), words = $(".intro-words"), gap = $(".gap");
+      const journey = $(".journey"), stage = $(".stage"), hole = $<SVGPathElement>(".hole"), shutters = $<SVGPathElement>(".shutters"), clip = $<SVGPathElement>("#opening path"), words = $(".intro-words"), gap = $(".gap"), cue = $(".cue");
       journey.classList.add("live");
       const smooth = new Lenis({ lerp: 0.09 });
       lenis.current = smooth;
@@ -123,6 +126,8 @@ export default function Home({ clinicDate, days, doctors, taken, signedIn }: Pro
       const fade = (el: HTMLElement, v: number) => gsap.set(el, { autoAlpha: v, y: (1 - v) * 26 });
       const layout = () => {
         scene.current?.progress(p);
+        cue.classList.toggle("inside", p > AT.through * 0.45);
+        gsap.set(cue, { autoAlpha: gsap.utils.clamp(0, 1, (0.95 - p) / 0.03) });
         const [y0, y1] = AT.years, t = gsap.utils.clamp(0, years.length - 1, ((p - y0 - 0.02) / (y1 - y0 - 0.04)) * years.length - 0.5);
         fade($(".years"), part(y0, y1));
         gsap.set(track, { y: -t * years[0].offsetHeight });
@@ -173,6 +178,14 @@ export default function Home({ clinicDate, days, doctors, taken, signedIn }: Pro
     if (!lenis.current) { scene.current?.resize(); scene.current?.progress(0.66); }
   }, [opened]);
 
+  /** Tapping the cue does what scrolling does: carries on to the next stop. */
+  const onward = () => {
+    const journey = root.current?.querySelector<HTMLElement>(".journey");
+    if (!journey || !lenis.current) return;
+    const range = journey.offsetHeight - window.innerHeight, next = STOPS.find((s) => s * range > window.scrollY + 8) ?? 1;
+    lenis.current.scrollTo(next * range, { duration: 2.4, easing: (t) => (t < 0.5 ? 2 * t * t : 1 - (2 - 2 * t) ** 2 / 2) });
+  };
+
   const friday = upcomingWeekday(clinicDate, 5);
   const free = doctors.reduce((n, d) => n + (timesOn(day)[d.id]?.filter((t) => !busy.has(`${d.id} ${day}T${t}`)).length ?? 0), 0);
 
@@ -194,9 +207,14 @@ export default function Home({ clinicDate, days, doctors, taken, signedIn }: Pro
               <h1 className="intro-words" aria-label="Every visit has its own window."><span aria-hidden="true"><span className="w">Every visit has</span><br /><span className="w">its own wi</span><span className="gap" /><span className="w">dow</span></span></h1>
               <div className="intro-foot">
                 <p>Book, move or cancel a clinic visit in your own words, in English or Roman Urdu. Nothing changes until you confirm.</p>
-                <p className="opening" role="status">{opened < 100 ? `Opening the shutters ${opened}%` : "Scroll to step through"}</p>
               </div>
             </div>
+
+            <button type="button" className={opened < 100 ? "cue" : "cue ready"} onClick={onward} disabled={opened < 100}>
+              <span className="cue-first" role="status">{opened < 100 ? `Opening ${opened}%` : "Scroll to step inside"}</span>
+              <span className="cue-next">Keep scrolling</span>
+              <i aria-hidden="true"><svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round"><path d="M12 4v15M5.5 12.5 12 19l6.5-6.5" /></svg></i>
+            </button>
 
             <div className="years" aria-label="A short history"><div className="years-track">{YEARS.map((y) => <div className="year" key={y.year}><h2>{y.year}</h2><p>{y.text}</p></div>)}</div></div>
 
