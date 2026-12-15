@@ -156,7 +156,7 @@ export default function PatientScreen({ initial }: { initial: PatientState }) {
           </div>
           <form className="composer" onSubmit={(e) => { e.preventDefault(); send(draft); }}>
             <label htmlFor="message" className="sr-only">Your message</label>
-            <textarea id="message" ref={input} rows={1} maxLength={600} value={draft} placeholder="Type in English or Roman Urdu" autoComplete="off"
+            <textarea id="message" ref={input} rows={1} maxLength={600} value={draft} placeholder="Type your request" autoComplete="off"
               onChange={(e) => setDraft(e.target.value)}
               onKeyDown={(e) => { if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); send(draft); } }} />
             <button className="button primary" disabled={busy || !draft.trim()}>Send</button>
