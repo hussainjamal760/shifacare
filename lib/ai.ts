@@ -1,25 +1,30 @@
 // The only place a language model is used. It turns one message into a small, typed request.
 // It sees the signed-in patient's own visits and nothing about anyone else, and it cannot save anything.
+import Anthropic from "@anthropic-ai/sdk";
 import type { Appointment, ChatContext, ChatMessage, Doctor } from "./types.ts";
 import type { Action, Intent } from "./reader.ts";
 import { WEEKDAYS, addDays, clinicToday, isDate, isTime, longDate, longStart, upcomingWeekday } from "./dates.ts";
 
-type Provider = { name: string; url: string; key: string; model: string; extra?: object };
+type Turn = { role: "user" | "assistant"; content: string };
+type Provider = { name: string; model: string; ask: (system: string, turns: Turn[], timeout: number) => Promise<string> };
 
 const list = (value: string | undefined, fallback: string) => (value?.trim() || fallback).split(",").map((s) => s.trim()).filter(Boolean);
 
 function providers(): Provider[] {
-  const { OPENROUTER_API_KEY, OPENROUTER_MODELS, GEMINI_API_KEY, GEMINI_MODEL, GROQ_API_KEY, GROQ_MODEL } = process.env;
+  const { ANTHROPIC_API_KEY, ANTHROPIC_MODEL, OPENROUTER_API_KEY, OPENROUTER_MODELS, GEMINI_API_KEY, GEMINI_MODEL, GROQ_API_KEY, GROQ_MODEL } = process.env;
   const all: Provider[] = [];
+  if (ANTHROPIC_API_KEY)
+    for (const model of list(ANTHROPIC_MODEL, "claude-opus-5-5"))
+      all.push({ name: "Claude", model, ask: (...args) => askClaude(ANTHROPIC_API_KEY, model, ...args) });
   if (OPENROUTER_API_KEY)
     for (const model of list(OPENROUTER_MODELS, "google/gemma-4-31b-it:free,z-ai/glm-5.3:free"))
-      all.push({ name: "OpenRouter", url: "https://openrouter.ai/api/v1/chat/completions", key: OPENROUTER_API_KEY, model, extra: { reasoning: { enabled: false } } });
+      all.push({ name: "OpenRouter", model, ask: (...args) => askCompatible("https://openrouter.ai/api/v1/chat/completions", OPENROUTER_API_KEY, { model, reasoning: { enabled: false } }, ...args) });
   if (GEMINI_API_KEY)
     for (const model of list(GEMINI_MODEL, "gemini-flash-latest"))
-      all.push({ name: "Gemini", url: "https://generativelanguage.googleapis.com/v1beta/openai/chat/completions", key: GEMINI_API_KEY, model });
+      all.push({ name: "Gemini", model, ask: (...args) => askCompatible("https://generativelanguage.googleapis.com/v1beta/openai/chat/completions", GEMINI_API_KEY, { model }, ...args) });
   if (GROQ_API_KEY)
     for (const model of list(GROQ_MODEL, "openai/gpt-oss-120b"))
-      all.push({ name: "Groq", url: "https://api.groq.com/openai/v1/chat/completions", key: GROQ_API_KEY, model });
+      all.push({ name: "Groq", model, ask: (...args) => askCompatible("https://api.groq.com/openai/v1/chat/completions", GROQ_API_KEY, { model }, ...args) });
   return all;
 }
 
@@ -92,11 +97,38 @@ export function parseIntent(raw: string, doctors: Doctor[], visits: Appointment[
   };
 }
 
-async function ask(p: Provider, messages: object[], timeout: number): Promise<string> {
-  const response = await fetch(p.url, {
+const orNull = (schema: object) => ({ anyOf: [schema, { type: "null" }] });
+const INTENT_SCHEMA = {
+  type: "object",
+  properties: {
+    action: { type: "string", enum: [...ACTIONS] },
+    doctor: orNull({ type: "integer" }),
+    date: orNull({ type: "string", description: "YYYY-MM-DD" }),
+    time: orNull({ type: "string", description: "HH:MM, 24-hour" }),
+    visit: orNull({ type: "integer" }),
+    reason: orNull({ type: "string" }),
+  },
+  required: ["action", "doctor", "date", "time", "visit", "reason"],
+  additionalProperties: false,
+};
+
+/** Claude through Anthropic's SDK. The schema means the answer is always the JSON we asked for. */
+async function askClaude(apiKey: string, model: string, system: string, turns: Turn[], timeout: number): Promise<string> {
+  const client = new Anthropic({ apiKey, maxRetries: 0 }); // on failure we move to the next provider instead
+  const answer = await client.messages.create({
+    model, max_tokens: 4000, system, messages: turns,
+    output_config: { effort: "low", format: { type: "json_schema", schema: INTENT_SCHEMA } },
+  }, { timeout });
+  if (answer.stop_reason !== "end_turn") throw new Error(`stopped early: ${answer.stop_reason}`);
+  return answer.content.map((block) => (block.type === "text" ? block.text : "")).join("");
+}
+
+/** OpenRouter, Gemini and Groq share one request format. */
+async function askCompatible(url: string, key: string, settings: object, system: string, turns: Turn[], timeout: number): Promise<string> {
+  const response = await fetch(url, {
     method: "POST",
-    headers: { "Content-Type": "application/json", Authorization: `Bearer ${p.key}` },
-    body: JSON.stringify({ model: p.model, messages, temperature: 0, max_tokens: 1200, ...p.extra }),
+    headers: { "Content-Type": "application/json", Authorization: `Bearer ${key}` },
+    body: JSON.stringify({ messages: [{ role: "system", content: system }, ...turns], temperature: 0, max_tokens: 1200, ...settings }),
     signal: AbortSignal.timeout(timeout),
   });
   if (!response.ok) throw new Error(`HTTP ${response.status}`);
@@ -111,17 +143,16 @@ const EACH_MS = 9_000;
 
 /** Tries each configured model in turn. Returns null when none could answer in time. */
 export async function understand(s: Situation): Promise<Intent | null> {
-  const messages = [
-    { role: "system", content: systemPrompt(s) },
-    ...s.history.slice(-6).map((m) => ({ role: m.from === "patient" ? "user" : "assistant", content: m.text })),
-    { role: "user", content: s.text },
-  ];
+  const system = systemPrompt(s);
+  const turns: Turn[] = s.history.slice(-6).map((m) => ({ role: m.from === "patient" ? "user" : "assistant", content: m.text }));
+  while (turns[0]?.role === "assistant") turns.shift(); // a conversation must open with the patient
+  turns.push({ role: "user", content: s.text });
   const deadline = Date.now() + TOTAL_MS;
   for (const p of providers()) {
     const left = deadline - Date.now();
     if (left < 1_500) break;
     try {
-      return parseIntent(await ask(p, messages, Math.min(EACH_MS, left)), s.doctors, s.visits);
+      return parseIntent(await p.ask(system, turns, Math.min(EACH_MS, left)), s.doctors, s.visits);
     } catch (error) {
       console.warn(`AI: ${p.name} ${p.model} failed: ${error instanceof Error ? error.message : error}`);
     }

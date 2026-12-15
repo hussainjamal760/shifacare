@@ -74,7 +74,7 @@ Password for every account: `Demo123!`
 ## Stack
 
 Next.js and TypeScript, Postgres on Neon, GSAP and Lenis for motion, hosted on Vercel.
-The AI is called through the OpenAI-compatible format, so OpenRouter, Gemini and Groq all work.
+Claude reads the messages, with OpenRouter, Gemini and Groq supported as backups.
 
 ## Run it
 
@@ -85,6 +85,7 @@ npm install
 cp .env.example .env.local   # optional: the app runs without it
 npm run dev                  # http://localhost:3000
 npm test                     # booking rules, language and whole conversations
+npm run judge -- <url>       # plays the judge's tests on a running site, then resets it
 ```
 
 Without `DATABASE_URL` the app uses PGlite, a real Postgres engine stored in `.pglite`. Tables
@@ -97,7 +98,8 @@ and demo data are created on first start.
 | `CLINIC_TODAY` | The clinic's date, `2026-12-15`. The only place it is set |
 | `DATABASE_URL` | Postgres connection string |
 | `SESSION_SECRET` | Signs the login cookie. Required in production |
-| `OPENROUTER_API_KEY`, `OPENROUTER_MODELS` | First AI provider; models separated by commas |
+| `ANTHROPIC_API_KEY`, `ANTHROPIC_MODEL` | First AI provider. The model defaults to `claude-opus-5-5` |
+| `OPENROUTER_API_KEY`, `OPENROUTER_MODELS` | Backup AI provider; models separated by commas |
 | `GEMINI_API_KEY`, `GEMINI_MODEL` | Backup AI provider |
 | `GROQ_API_KEY`, `GROQ_MODEL` | Backup AI provider |
 
