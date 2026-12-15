@@ -68,7 +68,7 @@ export default function Home({ clinicDate, doctors, signedIn }: { clinicDate: st
     });
 
     // Scrolling turns the machine. Pinned only where there is room for picture and text together.
-    mm.add("(prefers-reduced-motion: no-preference) and (min-height: 560px)", () => {
+    mm.add("(prefers-reduced-motion: no-preference) and (min-width: 1001px) and (min-height: 560px), (prefers-reduced-motion: no-preference) and (min-height: 780px)", () => {
       const story = (name: string) => document.querySelector(`.story [data-part="${name}"]`);
       const panels = gsap.utils.toArray<HTMLElement>(".story-step");
       document.querySelector(".story")!.classList.add("pinned");
@@ -80,16 +80,19 @@ export default function Home({ clinicDate, doctors, signedIn }: { clinicDate: st
         tl.to(panels[i], { autoAlpha: 0, y: -40, duration: 0.25 }, "+=0.15");
         tl.to(panels[i + 1], { autoAlpha: 1, y: 0, duration: 0.25 });
       };
-      // The view moves in on the part being described.
-      tl.to(story("scene"), { scale: 1.45, svgOrigin: "300 560", duration: 0.35 }, 0);
+      // The view moves in on the part being described. It grows from the right-hand edge, away from
+      // the text, and stays full size on narrow screens where the text sits underneath.
+      const wide = window.innerWidth > 1000;
+      const look = (y: number) => ({ scale: wide ? 1.3 : 1, y: wide ? y : 0, svgOrigin: "625 350", duration: 0.35 });
+      tl.to(story("scene"), look(-70), 0);
       c.sink();
       turn(0);
-      tl.to(story("scene"), { scale: 1.45, svgOrigin: "360 210", duration: 0.3 }, "<");
+      tl.to(story("scene"), look(110), "<");
       c.drop();
       turn(1);
-      tl.to(story("scene"), { scale: 1.6, svgOrigin: "200 320", duration: 0.3 }, "<");
+      tl.to(story("scene"), look(40), "<");
       c.write();
-      tl.to(story("scene"), { scale: 1, duration: 0.35 }, "+=0.1");
+      tl.to(story("scene"), { scale: 1, y: 0, svgOrigin: "625 350", duration: 0.35 }, "+=0.1");
       return () => document.querySelector(".story")?.classList.remove("pinned");
     });
 

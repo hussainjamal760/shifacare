@@ -64,8 +64,9 @@ export default function Clock({ className = "", title = "Drawing of an elephant-
         {/* Serpent and vase */}
         <path d="M368 380C362 366 364 354 372 350H396C404 354 406 366 400 380Z" fill="var(--clock-brass)" stroke="var(--clock-ink)" strokeWidth="4" strokeLinejoin="round" />
         <g data-part="serpent">
-          <path d="M334 300C352 300 352 326 334 326S306 306 312 284S324 258 320 250" fill="none" stroke="var(--clock-cloth)" strokeWidth="11" strokeLinecap="round" />
-          <path d="M308 250L322 236L326 248L346 244L340 258H318Z" fill="var(--clock-cloth)" />
+          <path d="M322 252C296 262 298 290 318 298C344 308 352 334 332 340C316 344 308 328 320 322" fill="none" stroke="var(--clock-cloth)" strokeWidth="11" strokeLinecap="round" />
+          <path d="M312 258C308 240 322 232 340 234L352 228L346 244L354 256C336 266 320 266 312 258Z" fill="var(--clock-cloth)" />
+          <circle cx="326" cy="244" r="3" fill="var(--clock-light)" />
         </g>
 
         {/* Mahout */}

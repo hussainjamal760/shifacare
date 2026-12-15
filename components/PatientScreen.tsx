@@ -66,7 +66,7 @@ export default function PatientScreen({ initial }: { initial: PatientState }) {
     if (!message || working.current) return;
     working.current = true;
     setBusy(true); setFailure(null); setSent(message); setDraft("");
-    setSteps([state.messages.length ? "Sending your message..." : "Opening the conversation..."]);
+    setSteps(["Sending your message..."]);
     try {
       const response = await fetch("/api/chat", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ text: message, pick }) });
       if (response.status === 401) return window.location.assign("/");
@@ -82,8 +82,9 @@ export default function PatientScreen({ initial }: { initial: PatientState }) {
           const event = JSON.parse(line);
           if (shownAt) await wait(Math.max(0, shownAt + STEP_MS - Date.now()));
           if (event.status) {
-            setSteps((s) => (first ? [event.status] : [...s, event.status]));
+            const replace = first;
             first = false;
+            setSteps((s) => (replace ? [event.status] : [...s, event.status]));
             shownAt = Date.now();
           } else if (event.state) { finished = true; apply(event.state); }
           else throw new Error(event.error);
@@ -239,6 +240,7 @@ function Message({ message, doctors, last, busy, deciding, onPick, onDecide, onR
   return (
     <div className={`answer${card?.tone ? ` ${card.tone}` : ""}`}>
       <p><span className="sr-only">Assistant: </span>{message.text}</p>
+      {card?.simple && <p className="simple">The AI is not responding, so this was read in simple mode.</p>}
       {card?.tone === "emergency" && <a className="button danger" href="tel:1122">Call 1122</a>}
       {card?.proposal && <ProposalCard p={card.proposal} doctor={doctors.find((d) => d.id === card.proposal!.doctorId)!} busy={busy} deciding={deciding} onDecide={onDecide} />}
       {card?.retry && last && <button className="button quiet small" disabled={busy} onClick={() => onRetry(card.retry!)}>Try again</button>}

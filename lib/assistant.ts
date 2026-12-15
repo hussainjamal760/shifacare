@@ -173,8 +173,7 @@ export async function* chat(db: Db, user: User, text: string, pick: Pick | null 
 
   if (simple && action === "unclear")
     return reply(ur ? "AI assistant se rabta nahi ho saka aur main yeh message samajh nahi paya. Kuch nahi badla. Dobara koshish karein, ya doctor, din aur time likh dein." : "The AI assistant can't be reached and I couldn't read this message without it. Nothing was changed. Try again, or write the doctor, day and time.", { tone: "error", retry: text });
-  const note = simple ? (ur ? "AI abhi jawab nahi de raha, is liye simple mode mein hoon. " : "The AI is not responding, so I am in simple mode. ") : "";
-  const tell = (body: string, card?: Card) => reply(note + body, card);
+  const tell = (body: string, card?: Card) => reply(body, simple ? { ...card, simple } : card);
 
   // Keep what was already settled, unless the patient switched to another doctor or task.
   const same = context.action !== null && (action === context.action || action === "availability") && (!intent.doctorId || !context.doctorId || intent.doctorId === context.doctorId);

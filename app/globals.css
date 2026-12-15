@@ -16,7 +16,7 @@ html { -webkit-text-size-adjust: 100%; scroll-padding-top: 24px; }
 body { margin: 0; background: var(--page); color: var(--lapis); font: 400 16px/1.625 var(--text); -webkit-font-smoothing: antialiased; }
 h1, h2, h3, p, ul, ol, dl, dd, fieldset { margin: 0; padding: 0; }
 ul, ol { list-style: none; }
-h1, h2, h3 { font-family: var(--display); font-weight: 600; text-wrap: balance; }
+h1, h2, h3 { font-family: var(--display); font-weight: 600; word-spacing: .14em; text-wrap: balance; }
 button, input, select, textarea { font: inherit; color: inherit; }
 button { cursor: pointer; }
 a { color: inherit; }
@@ -53,11 +53,12 @@ input:focus, select:focus, textarea:focus { outline: 3px solid var(--lapis); out
 .ball.travelling { position: fixed; z-index: 50; top: 0; left: 0; width: 22px; height: 22px; pointer-events: none; }
 .socket { display: inline-grid; place-items: center; flex: none; width: 22px; height: 22px; border-radius: 50%; border: 2px solid var(--edge); background: var(--surface); }
 .socket .ball { width: 22px; height: 22px; }
-.socket.booked { border-color: transparent; background: none; }
+.socket.booked { border: 0; background: none; }
 
 .brand { display: inline-flex; align-items: center; gap: 10px; font: 600 22px/1 var(--display); }
 .clinic-date { font-size: 14px; line-height: 20px; }
-.clinic-date strong { font-weight: 600; }
+.clinic-date strong { font-weight: 600; white-space: nowrap; }
+.home-header .clinic-date { text-align: right; }
 .full-message { min-height: 100dvh; display: grid; align-content: center; justify-items: center; gap: 16px; padding: 24px; text-align: center; }
 .full-message h1 { font-size: 28px; line-height: 34px; }
 
@@ -143,6 +144,7 @@ input:focus, select:focus, textarea:focus { outline: 3px solid var(--lapis); out
 .bubble { align-self: flex-end; justify-self: end; max-width: min(85%, 520px); padding: 12px 18px; border-radius: var(--r-panel) var(--r-panel) 4px var(--r-panel); background: var(--lapis); color: #fff; overflow-wrap: anywhere; }
 .answer { display: grid; justify-items: start; gap: 14px; max-width: 620px; overflow-wrap: anywhere; }
 .answer > p:first-child { max-width: 62ch; }
+.answer .simple { margin-top: -6px; font-size: 14px; line-height: 20px; color: var(--ink-soft); }
 .answer.success > p:first-child { padding: 12px 18px; border-radius: var(--r-control); background: var(--mint); color: #0a4a40; font-weight: 500; }
 .answer.blocked > p:first-child { padding: 12px 18px; border-radius: var(--r-control); background: var(--sun); }
 .answer.error > p:first-child { padding: 12px 18px; border-radius: var(--r-control); background: var(--rose); color: var(--madder); }
@@ -166,6 +168,7 @@ input:focus, select:focus, textarea:focus { outline: 3px solid var(--lapis); out
 .proposal { width: 100%; max-width: 560px; padding: 20px; border: 1px solid var(--line); border-radius: var(--r-panel); background: var(--surface); color: var(--lapis); }
 .proposal.open { border: 1.5px solid var(--lapis); box-shadow: 0 18px 40px -18px rgb(23 36 107 / .35); }
 .proposal.closed { padding: 14px 20px; }
+.proposal-doctor, .rail-doctor strong, .doctors tbody th, .footer-line { word-spacing: .14em; }
 .proposal-doctor { font: 600 20px/28px var(--display); }
 .proposal-doctor span, .visit-doctor span { display: block; font: 400 14px/20px var(--text); color: var(--ink-soft); }
 .proposal dl { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 12px; margin: 16px 0; }
@@ -238,7 +241,7 @@ input:focus, select:focus, textarea:focus { outline: 3px solid var(--lapis); out
 .rail .fresh .ball { animation: land .6s ease-out; }
 @keyframes land { 0% { transform: translateY(-34px); } 60% { transform: translateY(0); } 78% { transform: translateY(-7px); } 100% { transform: none; } }
 
-.list { margin-top: 40px; }
+.list { margin: 32px 0 40px; }
 .list table { width: 100%; margin-top: 14px; border-collapse: collapse; }
 .list th { padding: 10px 12px; text-align: left; font-size: 14px; font-weight: 500; color: var(--ink-soft); border-bottom: 1.5px solid var(--edge); }
 .list td { padding: 16px 12px; vertical-align: top; border-bottom: 1px solid var(--line); }

@@ -35,7 +35,8 @@ export type ChatContext = {
 export type Chip = { label: string; send: string; slot?: string; visit?: number; doctor?: number };
 export type Card = {
   proposal?: Proposal; chips?: Chip[]; tone?: "success" | "emergency" | "error" | "blocked"; retry?: string;
-  showAppointments?: boolean;
+  /** True when the backup reader answered because no AI model did. */
+  simple?: boolean;
 };
 export type ChatMessage = { id: number; from: "patient" | "assistant"; text: string; card: Card | null };
 

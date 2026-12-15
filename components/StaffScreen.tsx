@@ -87,7 +87,9 @@ export default function StaffScreen({ mode, name, initial }: { mode: "reception"
   const booked = appointments.filter((a) => a.status === "BOOKED");
   const countOn = (d: string) => booked.filter((a) => dateOf(a.start) === d && (!doctorId || a.doctorId === doctorId)).length;
   const shown = appointments.filter((a) => (!doctorId || a.doctorId === doctorId) && (!date || dateOf(a.start) === date));
-  const boardDay = date || days.find((d) => countOn(d) > 0) || days[0];
+  // With no date chosen, the board opens on the latest change, which is what reception is looking for.
+  const latest = booked.filter((a) => a.changes.length && (!doctorId || a.doctorId === doctorId)).sort((a, b) => b.changes[0].id - a.changes[0].id)[0];
+  const boardDay = date || (latest && dateOf(latest.start)) || days.find((d) => countOn(d) > 0) || days[0];
   const filtered = Boolean(doctorId || date);
 
   return (
@@ -113,18 +115,6 @@ export default function StaffScreen({ mode, name, initial }: { mode: "reception"
           {filtered && <button className="button quiet" onClick={() => { setDoctorId(0); setDate(""); }}>Clear filters</button>}
         </div>
 
-        <section className="board" aria-labelledby="board-title">
-          <h2 id="board-title">{longDate(boardDay)}</h2>
-          <div className="day-strip" role="group" aria-label="Choose a day">
-            {days.map((d) => (
-              <button key={d} className="day" aria-pressed={d === boardDay} onClick={() => setDate(d === date ? "" : d)}>
-                <span>{shortDate(d)}</span><span className="day-count">{countOn(d) ? `${countOn(d)} booked` : "Free"}</span>
-              </button>
-            ))}
-          </div>
-          {doctors.filter((d) => !doctorId || d.id === doctorId).map((d) => <Rail key={d.id} doctor={d} day={boardDay} booked={booked} fresh={fresh} />)}
-        </section>
-
         <section className="list" aria-labelledby="list-title">
           <h2 id="list-title">{filtered ? `${shown.length} matching` : "Every appointment"}</h2>
           {shown.length ? (
@@ -148,6 +138,18 @@ export default function StaffScreen({ mode, name, initial }: { mode: "reception"
           ) : (
             <div className="empty"><p>{filtered ? "No appointments match these filters." : "No appointments yet."}</p>{filtered && <button className="button quiet" onClick={() => { setDoctorId(0); setDate(""); }}>Clear filters</button>}</div>
           )}
+        </section>
+
+        <section className="board" aria-labelledby="board-title">
+          <h2 id="board-title">{longDate(boardDay)}</h2>
+          <div className="day-strip" role="group" aria-label="Choose a day">
+            {days.map((d) => (
+              <button key={d} className="day" aria-pressed={d === boardDay} onClick={() => setDate(d === date ? "" : d)}>
+                <span>{shortDate(d)}</span><span className="day-count">{countOn(d) ? `${countOn(d)} booked` : "Free"}</span>
+              </button>
+            ))}
+          </div>
+          {doctors.filter((d) => !doctorId || d.id === doctorId).map((d) => <Rail key={d.id} doctor={d} day={boardDay} booked={booked} fresh={fresh} />)}
         </section>
       </main>
 
