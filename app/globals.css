@@ -80,7 +80,7 @@ input:focus, select:focus, textarea:focus { outline: 3px solid var(--light); out
 .tab:hover { transform: translateX(-6px); }
 .tab:hover i { transform: rotate(90deg); }
 
-.stage { position: relative; display: flex; flex-direction: column; overflow: hidden; }
+.stage { position: relative; display: flex; flex-direction: column; overflow: clip; } /* clip, not hidden: focusing a button must never scroll the scene itself */
 .model { width: 100%; height: 82vh; background: var(--ivory); }
 .no-3d .model { visibility: hidden; }
 .intro { order: -1; position: relative; z-index: 4; display: grid; place-content: center; min-height: 100svh; padding: 110px var(--rail) 150px var(--pad); color: var(--ivory); text-align: center; background: var(--ink); }
@@ -131,7 +131,7 @@ input:focus, select:focus, textarea:focus { outline: 3px solid var(--light); out
 .live .gap { background: none; }
 .live .inside .intro { visibility: hidden; }
 .live .years, .live .step { position: absolute; z-index: 3; left: 0; padding-block: 0; visibility: hidden; }
-.live .years { top: 0; height: 100%; width: min(640px, 100%); overflow: hidden; -webkit-mask-image: linear-gradient(transparent 4%, #000 30%, #000 70%, transparent 96%); mask-image: linear-gradient(transparent 4%, #000 30%, #000 70%, transparent 96%); }
+.live .years { top: 0; height: 100%; width: min(640px, 100%); overflow: clip; -webkit-mask-image: linear-gradient(transparent 4%, #000 30%, #000 70%, transparent 96%); mask-image: linear-gradient(transparent 4%, #000 30%, #000 70%, transparent 96%); }
 .live .years-track { position: absolute; top: 50%; margin-top: -170px; will-change: transform; }
 .live .year { height: 340px; display: grid; align-content: center; }
 .live .year p { margin-bottom: 0; font-weight: 500; text-shadow: 0 0 10px var(--ivory), 0 0 10px var(--ivory), 0 0 4px var(--ivory); }
@@ -149,7 +149,7 @@ input:focus, select:focus, textarea:focus { outline: 3px solid var(--light); out
 .film { color: var(--ink); }
 .film-stage { perspective: 1400px; }
 .film-tilt { transform-origin: 50% 0; will-change: transform; }
-.film-frame { position: relative; overflow: hidden; height: min(620px, 76svh); border-radius: var(--r-panel); background: var(--ivory); }
+.film-frame { position: relative; overflow: clip; height: min(620px, 76svh); border-radius: var(--r-panel); background: var(--ivory); }
 .film-app { position: absolute; inset: 0; display: grid; grid-template-columns: minmax(0, 1fr) 310px; }
 .film-chat { display: flex; flex-direction: column; min-height: 0; background: var(--surface); }
 .film-log { flex: 1; display: grid; align-content: start; gap: 18px; padding: 28px clamp(16px, 4vw, 56px); }
@@ -230,7 +230,7 @@ input:focus, select:focus, textarea:focus { outline: 3px solid var(--light); out
 .plus::after { transform: translate(-50%, -50%) rotate(90deg); }
 
 /* The doctor's room */
-.room { position: relative; min-height: 0; overflow: hidden; border-radius: var(--r-panel); background: var(--ivory); }
+.room { position: relative; min-height: 0; overflow: clip; border-radius: var(--r-panel); background: var(--ivory); }
 .room-model { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; transition: opacity .6s; }
 .room-model.ready { opacity: 1; }
 .room-title { position: absolute; z-index: 1; top: 22px; left: 26px; right: 26px; }
@@ -261,7 +261,7 @@ input:focus, select:focus, textarea:focus { outline: 3px solid var(--light); out
 .side { display: flex; gap: 6px; min-height: 0; }
 .side .tab { flex: 1; width: auto; }
 
-.chat { display: flex; flex-direction: column; min-height: 0; overflow: hidden; border-radius: var(--r-panel); background: var(--surface); }
+.chat { display: flex; flex-direction: column; min-height: 0; overflow: clip; border-radius: var(--r-panel); background: var(--surface); }
 .chat-log { position: relative; flex: 1; overflow-y: auto; overscroll-behavior: contain; display: flex; flex-direction: column; gap: 22px; padding: 32px max(clamp(16px, 4vw, 48px), calc((100% - 760px) / 2)); }
 .chat-log:focus-visible { outline-offset: -3px; }
 .bubble { align-self: flex-end; justify-self: end; max-width: min(85%, 520px); padding: 12px 18px; border-radius: var(--r-panel) var(--r-panel) 4px var(--r-panel); background: var(--ink); color: var(--surface); overflow-wrap: anywhere; }
