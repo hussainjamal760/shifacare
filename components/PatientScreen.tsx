@@ -413,7 +413,7 @@ function Welcome({ name, visit, onAsk, onCalendar }: { name: string; visit?: App
     : ["Is Dr. Nadia free tomorrow?", "Book me with the dentist on Friday at 4", "Mujhe Dr. Nadia se jumma ko milna hai"];
   return (
     <div className="welcome" ref={root}>
-      <h2>Hello, {name.split(" ")[0]}. What do you need?</h2>
+      <h2>{`Hello, ${name.split(" ")[0]}. What do you need?`}</h2>
       <p>Say it your way. I’ll check the windows and show you the details. Nothing changes until you confirm.</p>
       <ul>{ideas.map((i) => <li key={i}><button className="idea" onClick={() => onAsk(i)}>{i}</button></li>)}<li><button className="idea look" onClick={onCalendar}>Show me the calendar</button></li></ul>
     </div>
