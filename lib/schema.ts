@@ -33,6 +33,13 @@ const TABLES = [
      id serial PRIMARY KEY, appointment_id int NOT NULL REFERENCES appointments(id),
      action text NOT NULL, old_start timestamp, new_start timestamp,
      changed_by text NOT NULL, created_at timestamptz NOT NULL DEFAULT now())`,
+  // Patients waiting for a taken slot to open. Several people may wait for the same one.
+  `CREATE TABLE IF NOT EXISTS waitlist (
+     id serial PRIMARY KEY, patient_id int NOT NULL REFERENCES users(id),
+     doctor_id int NOT NULL REFERENCES doctors(id), starts_at timestamp NOT NULL,
+     appointment_id int REFERENCES appointments(id),
+     status text NOT NULL DEFAULT 'WAITING', created_at timestamptz NOT NULL DEFAULT now())`,
+  `CREATE UNIQUE INDEX IF NOT EXISTS one_wait_per_slot ON waitlist (patient_id, doctor_id, starts_at) WHERE status = 'WAITING'`,
   `CREATE TABLE IF NOT EXISTS messages (
      id serial PRIMARY KEY, patient_id int NOT NULL REFERENCES users(id),
      sender text NOT NULL, body text NOT NULL, card jsonb, created_at timestamptz NOT NULL DEFAULT now())`,
@@ -81,6 +88,6 @@ export async function seedAppointments(q: Queryable) {
 
 /** "Reset demo data": clears every appointment and chat, then restores the three seeded visits. */
 export async function resetDemo(q: Queryable) {
-  await q.query("TRUNCATE messages, chat_context, change_log, proposals, appointments RESTART IDENTITY");
+  await q.query("TRUNCATE messages, chat_context, waitlist, change_log, proposals, appointments RESTART IDENTITY");
   await seedAppointments(q);
 }

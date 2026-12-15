@@ -36,6 +36,11 @@ nobody agreed to. ShifaCare keeps the easy conversation and removes the guessing
 - Chat that remembers the conversation: "11:30 is fine", "no, make it Monday", "nahi rehne do"
 - Progress messages that name the doctor and date being checked
 - Nearest free slots offered as buttons when a time is not available
+- A waitlist: "Tell me if it opens" on any taken slot. When someone moves or cancels, the people waiting are offered it in the chat, with nobody named. The first to confirm gets it
+- "What I checked" under each answer: what was understood, then every rule in order, so anyone can see the decision is the schedule's and not the AI's
+- A calendar of windows: pick a day, tap a window, confirm in the chat
+- The doctor you are talking about, as a 3D model beside the chat, with that day's six windows behind them
+- Voice typing, where the browser supports it
 - My appointments, updated at once, with Add to calendar
 - Reception: every visit, filters by doctor and date, change history, a live day board, and Reset demo data
 - Doctor screen with that doctor's own schedule

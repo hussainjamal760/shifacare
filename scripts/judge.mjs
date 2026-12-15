@@ -12,9 +12,9 @@ async function login(name) {
   return {
     ok: r.ok, to: (await r.json()).to, call, me,
     visits: async () => (await me()).appointments.filter((a) => a.status === "BOOKED").map((a) => `${a.doctorId} ${a.start}`).join(", "),
-    async say(text) {
+    async say(text, pick) {
       const began = Date.now();
-      const lines = (await (await call("/api/chat", { text })).text()).trim().split("\n").map((l) => JSON.parse(l));
+      const lines = (await (await call("/api/chat", { text, pick })).text()).trim().split("\n").map((l) => JSON.parse(l));
       const last = lines.at(-1).state?.messages.at(-1) ?? { text: lines.at(-1).error ?? "no reply" };
       console.log(`      "${text}" -> ${last.text} [${Date.now() - began} ms${last.card?.simple ? ", simple mode" : ""}]`);
       return { text: last.text, card: last.card, proposal: last.card?.proposal, steps: lines.filter((l) => l.status).map((l) => l.status) };
@@ -66,6 +66,23 @@ check("Roman Urdu yes saves it", (await bilal.visits()) === "1 2026-12-18T11:00"
 const [a, b] = [await hira.say("Book Dr. Nadia on Monday at 12"), await usama.say("Book Dr. Nadia on Monday at 12")];
 await Promise.all([hira.call(`/api/proposals/${a.proposal?.id}`, { decision: "confirm" }), usama.call(`/api/proposals/${b.proposal?.id}`, { decision: "confirm" })]);
 check("two patients confirm at the same moment: one booking", (await staff()).filter((x) => x.start === "2026-12-21T12:00" && x.status === "BOOKED").length === 1);
+
+await reset();
+r = await hira.say("Book Dr. Nadia on Thursday at 11");
+const wait = r.card?.chips?.find((c) => c.watch);
+check("waitlist: a taken slot offers to wait", Boolean(wait), JSON.stringify(r.card?.chips));
+check("what I checked: names the rule that failed", r.card?.checks?.at(-1)?.ok === false && /booked/.test(r.card.checks.at(-1).text));
+await hira.say(wait.send, { watch: wait.watch, doctor: wait.doctor });
+await bilal.say("Move my appointment to Friday"); await bilal.say("yes");
+const told = (await hira.me()).messages.at(-1);
+check("waitlist: the freed slot is offered, naming nobody", /now free on Thursday 17 December 2026 at 11:00/.test(told.text) && !/Bilal/.test(told.text), told.text);
+check("waitlist: nothing is booked until they confirm", (await hira.visits()) === "");
+await hira.say("yes"); await hira.say("yes");
+check("waitlist: confirming books it", (await hira.visits()) === "1 2026-12-17T11:00");
+const calendar = await (await usama.call("/api/calendar")).json();
+check("calendar: shows taken times and no names", calendar.taken.includes("1 2026-12-17T11:00") && !/Hira|Bilal/.test(JSON.stringify(calendar)));
+r = await bilal.say("Book Dr. Kashif Mir on Friday 18 December 2026 at 15:30", { slot: "2026-12-18T15:30", doctor: 2, action: "book" });
+check("calendar: choosing a window still needs Confirm", r.proposal?.newStart === "2026-12-18T15:30" && !(await bilal.visits()).includes("2 "));
 
 check("a patient cannot open reception data", (await hira.call("/api/reception")).status === 403 && (await hira.call("/api/reception/reset", {})).status === 403);
 check("a patient cannot answer someone else's card", await (async () => { const c = await bilal.say("move my appointment to Monday at 10"); await hira.call(`/api/proposals/${c.proposal?.id}`, { decision: "confirm" }); return (await bilal.visits()) === "1 2026-12-18T11:00"; })());

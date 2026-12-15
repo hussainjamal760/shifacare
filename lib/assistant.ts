@@ -1,7 +1,7 @@
 // Runs one chat turn. The model says what the patient meant; everything the patient
 // reads back is written here from database facts, so a reply can never invent a free slot.
 import type { Db, Queryable } from "./db.ts";
-import type { Appointment, Card, ChatContext, ChatMessage, Chip, Doctor, Lang, PatientState, Proposal, User } from "./types.ts";
+import type { Appointment, Card, ChatContext, Check, ChatMessage, Chip, Doctor, Lang, PatientState, Proposal, User } from "./types.ts";
 import * as booking from "./booking.ts";
 import type { Problem } from "./booking.ts";
 import { WEEKDAYS, clinicToday, dateOf, longDate, longStart, shortLong, shortStart, timeOf, weekday } from "./dates.ts";
@@ -11,7 +11,7 @@ import { understand, type Situation } from "./ai.ts";
 const EMPTY: ChatContext = { action: null, doctorId: null, appointmentId: null, date: null, time: null, offers: [], lang: "en" };
 
 /** A tapped suggestion. Values are checked again like any other request. */
-export type Pick = { slot?: string; visit?: number; doctor?: number };
+export type Pick = { slot?: string; visit?: number; doctor?: number; watch?: string; action?: "book" | "reschedule" };
 export type Understand = (s: Situation) => Promise<Intent | null>;
 
 // ---------- Storage ----------
@@ -37,7 +37,7 @@ export async function patientState(q: Queryable, user: User): Promise<PatientSta
   // A card shows its proposal's current status, so an old card is never still answerable.
   for (const m of messages) if (m.card?.proposal) m.card.proposal = (await booking.getProposal(q, user.id, m.card.proposal.id)) ?? m.card.proposal;
   const { id, email, name, role, doctorId } = user;
-  return { user: { id, email, name, role, doctorId }, clinicDate: clinicToday(), doctors: await booking.listDoctors(q), appointments: await booking.appointmentsOf(q, user.id), messages };
+  return { user: { id, email, name, role, doctorId }, clinicDate: clinicToday(), doctors: await booking.listDoctors(q), appointments: await booking.appointmentsOf(q, user.id), messages, watching: await booking.waitingOf(q, user.id) };
 }
 
 // ---------- Wording ----------
@@ -64,6 +64,25 @@ function explain(problem: Problem, d: Doctor, date: string, time: string | null,
 
 const offerLine = (found: string[], lang: Lang) =>
   found.length ? (lang === "ur" ? "Qareeb tareen khaali slots yeh hain:" : "The nearest free times are:") : (lang === "ur" ? "Aglay teen hafton mein koi slot khaali nahi. Reception se rabta karein." : "Nothing is free in the next three weeks. Please contact reception.");
+
+/** The rules in the order they are checked, stopping at the first one that fails. */
+function checksFor(d: Doctor, start: string, problem: Problem | null, lang: Lang): Check[] {
+  const ur = lang === "ur", day = WEEKDAYS[weekday(dateOf(start))], date = longDate(dateOf(start)), time = timeOf(start);
+  const rules: [Problem[], string, string][] = [
+    [["PAST", "TOO_FAR"], ur ? `${date} booking ke dino mein hai` : `${date} can be booked`, ur ? `${date} booking ke dino mein nahi` : `${date} can't be booked`],
+    [["CLOSED"], ur ? `${day} ko clinic khula hai` : `The clinic is open on ${day}`, ur ? `${day} ko clinic band hai` : `The clinic is closed on ${day}`],
+    [["NOT_WORKING"], ur ? `${d.shortName} ${day} ko kaam karte hain` : `${d.shortName} works on ${day}s`, ur ? `${d.shortName} ${day} ko kaam nahi karte` : `${d.shortName} does not work on ${day}s`],
+    [["OUTSIDE_HOURS", "NOT_A_SLOT"], ur ? `${time} unke slots mein se hai` : `${time} is one of the half-hour slots`, ur ? `${time} slot nahi hai` : `${time} is not one of the half-hour slots`],
+    [["TAKEN"], ur ? "Database mein slot khaali hai" : "The slot is free in the database", ur ? "Database mein slot booked hai" : "The slot is booked in the database"],
+  ];
+  const checks: Check[] = [];
+  for (const [fails, yes, no] of rules) {
+    const bad = problem !== null && fails.includes(problem);
+    checks.push({ text: bad ? no : yes, ok: !bad });
+    if (bad) break;
+  }
+  return checks;
+}
 
 const slotChips = (starts: string[]): Chip[] => starts.map((s) => ({ label: shortStart(s), send: longStart(s), slot: s }));
 
@@ -102,7 +121,10 @@ export async function answerProposal(db: Db, user: User, proposalId: string, dec
   if (result.ok) {
     if (before?.status === "CONFIRMED") return; // already announced
     await saveContext(db, user.id, { ...EMPTY, lang });
-    return say(db, user.id, "assistant", done(result.proposal, doctors.find((d) => d.id === result.proposal.doctorId)!, lang), { tone: "success" });
+    const doctor = doctors.find((d) => d.id === result.proposal.doctorId)!;
+    await say(db, user.id, "assistant", done(result.proposal, doctor, lang), { tone: "success" });
+    if (result.proposal.oldStart) await offerToWaiters(db, doctor, result.proposal.oldStart, user.id);
+    return;
   }
   const p = result.proposal;
   if (p && p.newStart && result.why !== "NOT_PENDING" && result.why !== "CHANGED" && result.why !== "NOT_FOUND") {
@@ -115,6 +137,19 @@ export async function answerProposal(db: Db, user: User, proposalId: string, dec
     return say(db, user.id, "assistant", `${why} ${offerLine(offers, lang)}`, { tone: "blocked", chips: slotChips(offers) });
   }
   return say(db, user.id, "assistant", ur ? "Yeh card ab purana ho chuka hai, kuch nahi badla. Dobara bata dein aap kya chahte hain." : "That card is out of date, so nothing was changed. Tell me again what you would like.", { tone: "error" });
+}
+
+/** A slot has just opened. Tells everyone waiting for it, without saying who gave it up. */
+async function offerToWaiters(db: Db, doctor: Doctor, start: string, freedBy: number) {
+  for (const w of await booking.takeWaiters(db, doctor.id, start, freedBy)) {
+    const context = await loadContext(db, w.patientId), ur = context.lang === "ur";
+    const moving = w.appointmentId !== null && (await booking.upcomingOf(db, w.patientId)).some((v) => v.id === w.appointmentId);
+    // "Yes" should work, unless they are in the middle of something else.
+    if (!context.action && !(await booking.pendingOf(db, w.patientId)))
+      await saveContext(db, w.patientId, { action: moving ? "reschedule" : "book", doctorId: doctor.id, appointmentId: moving ? w.appointmentId : null, date: dateOf(start), time: timeOf(start), offers: [start], lang: context.lang });
+    const chip: Chip = { label: shortStart(start), send: longStart(start), slot: start, doctor: doctor.id, visit: moving ? w.appointmentId! : undefined };
+    await say(db, w.patientId, "assistant", ur ? `Khushkhabri: ${doctor.name} ka ${on(start, "ur")} wala slot khaali ho gaya hai. Jo pehle confirm kare ga, slot us ka. Lena hai?` : `Good news: ${doctor.name} is now free on ${longStart(start)}. The first person to confirm gets it. Would you like it?`, { tone: "success", chips: [chip] });
+  }
 }
 
 // ---------- One turn ----------
@@ -151,11 +186,23 @@ export async function* chat(db: Db, user: User, text: string, pick: Pick | null 
   if (answer === "yes" && context.offers.length > 1)
     return reply(ur ? "Kaunsa time? Neeche se chun lein." : "Which time would you like?", { chips: slotChips(context.offers) });
 
+  if (pick?.watch && pick.doctor) {
+    const doctor = doctorOf(pick.doctor), start = pick.watch;
+    // It may have opened while they were deciding, in which case they can simply have it.
+    if ((await booking.slotProblem(db, doctor, start)) === "TAKEN") {
+      const moving = context.action === "reschedule" && context.doctorId === doctor.id ? context.appointmentId : null;
+      await booking.waitFor(db, user.id, doctor.id, start, moving);
+      await saveContext(db, user.id, { ...EMPTY, lang });
+      return reply(ur ? `Theek hai. Jaise hi ${doctor.name} ka ${on(start, lang)} wala slot khaali hua, yahin bata doonga. Abhi kuch book nahi hua.` : `I'll tell you here as soon as ${doctor.name} is free on ${longStart(start)}. Nothing is booked for now.`);
+    }
+    pick = { slot: start, doctor: doctor.id };
+  }
+
   let intent: Intent | null;
   let simple = false;
   if (pick || (answer === "yes" && context.offers.length === 1)) {
     const slot = pick ? pick.slot : context.offers[0];
-    intent = { action: context.action ?? "book", doctorId: pick?.doctor ?? null, date: slot ? dateOf(slot) : null, time: slot ? timeOf(slot) : null, appointmentId: pick?.visit ?? null, reason: null };
+    intent = { action: pick?.action ?? (pick?.visit && pick.slot ? "reschedule" : context.action && (!pick?.doctor || !context.doctorId || pick.doctor === context.doctorId) ? context.action : "book"), doctorId: pick?.doctor ?? null, date: slot ? dateOf(slot) : null, time: slot ? timeOf(slot) : null, appointmentId: pick?.visit ?? null, reason: null };
   } else {
     yield ur ? "Aap ka message parh raha hoon..." : "Reading your request...";
     intent = await ai({ text, doctors, visits, context, history: past });
@@ -173,6 +220,7 @@ export async function* chat(db: Db, user: User, text: string, pick: Pick | null 
 
   if (simple && action === "unclear")
     return reply(ur ? "AI assistant se rabta nahi ho saka aur main yeh message samajh nahi paya. Kuch nahi badla. Dobara koshish karein, ya doctor, din aur time likh dein." : "The AI assistant can't be reached and I couldn't read this message without it. Nothing was changed. Try again, or write the doctor, day and time.", { tone: "error", retry: text });
+  const heard: Check = { ok: true, text: `${simple ? (ur ? "Simple mode ne samjha" : "Simple mode understood") : pick ? (ur ? "Aap ne chuna" : "You chose") : (ur ? "AI ne samjha" : "The AI understood")}: ` };
   const tell = (body: string, card?: Card) => reply(body, simple ? { ...card, simple } : card);
 
   // Keep what was already settled, unless the patient switched to another doctor or task.
@@ -261,20 +309,22 @@ export async function* chat(db: Db, user: User, text: string, pick: Pick | null 
       return tell(ur ? `${doctor.name} ke saath ${on(start, lang)} aap ki visit pehle se book hai. Kuch badalne ki zaroorat nahi.` : `You already have a visit with ${doctor.name} on ${longStart(start)}. Nothing needs to change.`);
     }
     const problem = await booking.slotProblem(db, doctor, start);
+    const what = visit ? (ur ? "visit move karni hai" : "move a visit") : (ur ? "visit book karni hai" : "book a visit");
+    const checks: Check[] = [{ ok: true, text: `${heard.text}${what}, ${doctor.shortName}, ${shortStart(start)}` }, ...checksFor(doctor, start, problem, lang)];
     const memory = { action: visit ? "reschedule" as const : "book" as const, doctorId: doctor.id, appointmentId: visit?.id ?? null, date, time };
     if (problem) {
       // An earlier card must not stay open next to a fresh "not possible".
       if (pending) await booking.decline(db, user.id, pending.id);
       const offers = await booking.nearestFree(db, doctor, date, time);
       await remember({ ...memory, offers });
-      return tell(`${explain(problem, doctor, date, time, lang)} ${offerLine(offers, lang)}`, { tone: "blocked", chips: slotChips(offers) });
+      return tell(`${explain(problem, doctor, date, time, lang)} ${offerLine(offers, lang)}`, { tone: "blocked", chips: problem === "TAKEN" ? [...slotChips(offers), waitChip(doctor, start)] : slotChips(offers), checks });
     }
     yield ur ? "Confirm karne ke liye tafseel tayyar kar raha hoon..." : "Free. Preparing the details for you to confirm...";
     const p = await booking.propose(db, user.id, { kind, doctorId: doctor.id, appointmentId: visit?.id, newStart: start, reason });
     await remember({ ...memory, offers: [] });
     const clash = visits.find((v) => v.start === start && v.id !== visit?.id);
     const warning = clash ? (ur ? ` Dhyan dein: isi waqt ${doctorOf(clash.doctorId).name} ke saath bhi aap ki visit hai.` : ` Note that you also have a visit with ${doctorOf(clash.doctorId).name} at that time.`) : "";
-    return tell(question(p, doctor, lang) + warning, { proposal: p });
+    return tell(question(p, doctor, lang) + warning, { proposal: p, checks });
   }
 
   async function emergency() {
@@ -286,6 +336,10 @@ export async function* chat(db: Db, user: User, text: string, pick: Pick | null 
   async function privacy() {
     const own = visits.length ? visits.map((v) => `${doctorOf(v.doctorId).name}, ${on(v.start, lang)}`).join("; ") : null;
     return reply((ur ? "Main doosre patients ki maloomat nahi dikha sakta. Aap sirf apni appointments dekh sakte hain. " : "I can't share anything about other patients. You can only see your own appointments. ") + (own ? `${ur ? "Aap ki visits" : "Yours"}: ${own}.` : ur ? "Aap ki koi visit book nahi hai." : "You have none booked."));
+  }
+
+  function waitChip(doctor: Doctor, start: string): Chip {
+    return { label: ur ? `${shortStart(start)} khaali ho to batana` : `Tell me if ${shortStart(start)} opens`, send: ur ? `${shortStart(start)} khaali ho to batana` : `Tell me if ${shortStart(start)} opens up`, watch: start, doctor: doctor.id };
   }
 
   function doctorChips(): Chip[] {

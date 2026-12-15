@@ -32,14 +32,20 @@ export type ChatContext = {
   date: string | null; time: string | null; offers: string[]; lang: Lang;
 };
 
-export type Chip = { label: string; send: string; slot?: string; visit?: number; doctor?: number };
+export type Chip = { label: string; send: string; slot?: string; visit?: number; doctor?: number; watch?: string };
+
+/** One rule the clinic's software checked, in the order it was checked. */
+export type Check = { text: string; ok: boolean };
 export type Card = {
   proposal?: Proposal; chips?: Chip[]; tone?: "success" | "emergency" | "error" | "blocked"; retry?: string;
   /** True when the backup reader answered because no AI model did. */
   simple?: boolean;
+  checks?: Check[];
 };
 export type ChatMessage = { id: number; from: "patient" | "assistant"; text: string; card: Card | null };
 
 export type PatientState = {
   user: User; clinicDate: string; doctors: Doctor[]; appointments: Appointment[]; messages: ChatMessage[];
+  /** Slots this patient asked to hear about. */
+  watching: { doctorId: number; start: string }[];
 };

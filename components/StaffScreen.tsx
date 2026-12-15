@@ -127,7 +127,7 @@ export default function StaffScreen({ mode, name, initial }: { mode: "reception"
                     <td data-label="Doctor">{state.doctors.find((d) => d.id === a.doctorId)?.name}</td>
                     <td data-label="Date">{shortDate(dateOf(a.start))} {a.start.slice(0, 4)}</td>
                     <td data-label="Time">{timeOf(a.start)}</td>
-                    <td data-label="Status"><span className={`status ${a.status.toLowerCase()}`}><Pane lit={a.status === "BOOKED"} />{a.status === "BOOKED" ? "Booked" : "Cancelled"}</span></td>
+                    <td data-label="Status"><span className={`status ${a.status.toLowerCase()}`}><Pane lit={a.status === "BOOKED"} />{a.status === "BOOKED" ? "Booked" : "Cancelled"}</span>{a.status === "BOOKED" && state.waiting[`${a.doctorId} ${a.start}`] > 0 && <span className="reason">{state.waiting[`${a.doctorId} ${a.start}`]} waiting for this slot</span>}</td>
                     <td data-label="Change history">
                       {a.changes.length ? <ol className="history">{a.changes.map((c) => <li key={c.id}>{describe(c)}{now > 0 && <span>{ago(c.at, now)}</span>}</li>)}</ol> : <span className="muted">No changes</span>}
                     </td>

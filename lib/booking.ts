@@ -216,3 +216,29 @@ export function workingDays(count: number): string[] {
   for (let d = clinicToday(); days.length < count; d = addDays(d, 1)) if (!isWeekend(d)) days.push(d);
   return days;
 }
+
+// ---------- Waiting for a taken slot ----------
+
+export type Wait = { patientId: number; doctorId: number; start: string; appointmentId: number | null };
+
+/** `appointmentId` is set when the patient wants to move an existing visit into the slot. */
+export async function waitFor(q: Queryable, patientId: number, doctorId: number, start: string, appointmentId: number | null) {
+  await q.query(`INSERT INTO waitlist (patient_id, doctor_id, starts_at, appointment_id) VALUES ($1,$2,$3,$4)
+    ON CONFLICT (patient_id, doctor_id, starts_at) WHERE status = 'WAITING' DO UPDATE SET appointment_id = EXCLUDED.appointment_id`, [patientId, doctorId, start, appointmentId]);
+}
+
+export async function waitingOf(q: Queryable, patientId: number): Promise<{ doctorId: number; start: string }[]> {
+  return (await q.query(`SELECT doctor_id, ${TS("starts_at")} AS start FROM waitlist WHERE patient_id = $1 AND status = 'WAITING' ORDER BY starts_at`, [patientId])).map((r) => ({ doctorId: r.doctor_id, start: r.start }));
+}
+
+/** Hands a freed slot to everyone waiting for it, once. Whoever confirms first gets it. */
+export async function takeWaiters(q: Queryable, doctorId: number, start: string, exceptPatient: number): Promise<Wait[]> {
+  const rows = await q.query(`UPDATE waitlist SET status = 'OFFERED' WHERE doctor_id = $1 AND starts_at = $2 AND status = 'WAITING' AND patient_id <> $3 RETURNING id, patient_id, appointment_id`, [doctorId, start, exceptPatient]);
+  return rows.sort((a, b) => a.id - b.id).map((r) => ({ patientId: r.patient_id, doctorId, start, appointmentId: r.appointment_id }));
+}
+
+/** For reception: how many people are waiting for each taken slot. */
+export async function waitCounts(q: Queryable): Promise<Record<string, number>> {
+  const rows = await q.query(`SELECT doctor_id, ${TS("starts_at")} AS start, count(*)::int AS n FROM waitlist WHERE status = 'WAITING' GROUP BY doctor_id, starts_at`);
+  return Object.fromEntries(rows.map((r) => [`${r.doctor_id} ${r.start}`, r.n]));
+}

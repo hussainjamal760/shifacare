@@ -13,7 +13,7 @@ export const POST = forRole("patient", async ({ db, user }, request) => {
   if (!text) return Response.json({ error: "Write a message first." }, { status: 400 });
   const raw = body.pick;
   const pick: Pick | null = raw && typeof raw === "object"
-    ? { slot: isStart(raw.slot) ? raw.slot : undefined, visit: id(raw.visit), doctor: [1, 2, 3].includes(raw.doctor) ? raw.doctor : undefined }
+    ? { slot: isStart(raw.slot) ? raw.slot : undefined, visit: id(raw.visit), doctor: [1, 2, 3].includes(raw.doctor) ? raw.doctor : undefined, watch: isStart(raw.watch) ? raw.watch : undefined, action: raw.action === "book" || raw.action === "reschedule" ? raw.action : undefined }
     : null;
 
   const encoder = new TextEncoder();

@@ -174,3 +174,49 @@ test("one patient's screen holds only their own data", async () => {
   assert.deepEqual([s.appointments.length, s.messages.length], [0, 0]);
   assert.doesNotMatch(JSON.stringify(s), /passwordHash|Rabia|Bilal/);
 });
+
+test("waitlist: a freed slot is offered to the person waiting, without naming anyone", async () => {
+  const blocked = await send(hira, "Book Dr. Nadia on Thursday at 11");
+  const wait = blocked.card!.chips!.find((c) => c.watch)!;
+  assert.equal(wait.watch, "2026-12-17T11:00");
+  const ok = await send(hira, wait.send, noAi, { watch: wait.watch, doctor: wait.doctor });
+  assert.match(ok.text, /Nothing is booked/);
+  assert.deepEqual((await patientState(db, hira)).watching, [{ doctorId: 1, start: "2026-12-17T11:00" }]);
+  await send(bilal, "move my appointment to Friday");
+  assert.equal((await patientState(db, hira)).messages.length, 4, "nothing is offered before the move is confirmed");
+  await send(bilal, "yes");
+  const state = await patientState(db, hira);
+  assert.match(state.messages.at(-1)!.text, /now free on Thursday 17 December 2026 at 11:00/);
+  assert.doesNotMatch(JSON.stringify(state), /Bilal/);
+  assert.deepEqual([state.watching.length, await booked(hira)], [0, []]);
+  assert.equal((await send(hira, "Yes")).proposal?.newStart, "2026-12-17T11:00");
+  await send(hira, "yes");
+  assert.deepEqual(await booked(hira), ["1 2026-12-17T11:00"]);
+});
+
+test("waitlist: when two people wait, only the first to confirm gets the slot", async () => {
+  for (const p of [hira, usama]) await send(p, "tell me", noAi, { watch: "2026-12-17T11:00", doctor: 1 });
+  await send(bilal, "cancel my appointment");
+  await send(bilal, "yes");
+  for (const p of [hira, usama]) await send(p, "yes");
+  await send(hira, "yes");
+  assert.match((await send(usama, "yes")).text, /just taken/);
+  assert.deepEqual([await booked(hira), await booked(usama)], [["1 2026-12-17T11:00"], ["2 2026-12-16T16:00"]]);
+});
+
+test("choosing a window in the calendar books or moves, as asked, and still needs Confirm", async () => {
+  const [visit] = await b.upcomingOf(db, bilal.id);
+  const move = await send(bilal, "x", noAi, { slot: "2026-12-22T12:00", doctor: 1, visit: visit.id, action: "reschedule" });
+  assert.deepEqual([move.proposal?.kind, move.proposal?.oldStart, move.proposal?.newStart], ["RESCHEDULE", "2026-12-17T11:00", "2026-12-22T12:00"]);
+  const fresh = await send(bilal, "x", noAi, { slot: "2026-12-18T15:30", doctor: 2, action: "book" });
+  assert.deepEqual([fresh.proposal?.kind, fresh.proposal?.doctorId], ["BOOK", 2]);
+  assert.deepEqual(await booked(bilal), ["1 2026-12-17T11:00"]);
+});
+
+test("the checks shown match the rule that failed", async () => {
+  const checks = async (text: string) => (await send(hira, text)).card!.checks!;
+  assert.deepEqual((await checks("Book Dr. Nadia on Friday at 11")).map((c) => c.ok), [true, true, true, true, true, true]);
+  assert.match((await checks("Book Dr. Nadia on Thursday at 11")).at(-1)!.text, /booked in the database/);
+  assert.match((await checks("Book Dr. Nadia on Saturday at 11")).at(-1)!.text, /closed on Saturday/);
+  assert.match((await checks("Dentist on Tuesday at 4")).at(-1)!.text, /does not work on Tuesdays/);
+});

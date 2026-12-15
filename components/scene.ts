@@ -1,10 +1,9 @@
 // The clinic and its city as one white architectural model, built entirely in code.
 // Each floor is a doctor and each window is a half-hour slot. A lit window is taken.
 import * as THREE from "three";
-import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import gsap from "gsap";
+import { INK, IVORY, LIGHT, ROOF, TILE, WALL, arch, box, join, ringArch } from "./model.ts";
 
-const INK = 0x15315f, IVORY = 0xf1eee3, WALL = 0xfbf9f2, TILE = 0x1f9fb0, LIGHT = 0xd9f24b, ROOF = 0x24406f;
 const FLOOR_H = 3.7, BASE = 0.6;
 const COLUMNS = [-11.6, -8.6, -5.6, 5.6, 8.6, 11.6];
 
@@ -35,17 +34,7 @@ const ANCHORS = { floor1: [13.6, BASE + FLOOR_H * 3 - 0.1, 4.2], floor2: [13.6, 
 /** Deterministic randomness, so the city is the same on every visit. */
 function seeded(seed: number) { return () => { seed = (seed * 16807) % 2147483647; return (seed - 1) / 2147483646; }; }
 
-/** A pointed arch standing on y = 0. */
-function arch(w: number, h: number, shape: THREE.Shape | THREE.Path = new THREE.Shape()) {
-  const r = w / 2, spring = h - w * 0.62;
-  shape.moveTo(-r, 0); shape.lineTo(-r, spring);
-  shape.quadraticCurveTo(-r, h - w * 0.2, 0, h);
-  shape.quadraticCurveTo(r, h - w * 0.2, r, spring);
-  shape.lineTo(r, 0); shape.lineTo(-r, 0);
-  return shape;
-}
 
-const box = (w: number, h: number, d: number, x: number, y: number, z: number) => new THREE.BoxGeometry(w, h, d).translate(x, y + h / 2, z);
 
 export function createScene(canvas: HTMLCanvasElement): ClinicScene {
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: "high-performance" });
@@ -80,7 +69,7 @@ export function createScene(canvas: HTMLCanvasElement): ClinicScene {
     if (lines) parent.add(new THREE.LineSegments(new THREE.EdgesGeometry(g, 24), line));
     return mesh;
   };
-  const join = (parts: THREE.BufferGeometry[]) => mergeGeometries(parts.map((p) => { const g = p.index ? p.toNonIndexed() : p; g.deleteAttribute("uv"); return g; }));
+
 
   // ---------- Ground ----------
   const ground = new THREE.Mesh(new THREE.PlaneGeometry(900, 900).rotateX(-Math.PI / 2), mat(0xf3f0e5));
@@ -288,11 +277,4 @@ export function createScene(canvas: HTMLCanvasElement): ClinicScene {
   renderer.render(scene, camera);
   sun.shadow.autoUpdate = false; // nothing in the model moves, so shadows are drawn once
   return api;
-}
-
-/** The outline of an arch with the same arch cut out of it. */
-function ringArch(w: number, h: number, thickness: number) {
-  const outer = arch(w, h) as THREE.Shape;
-  outer.holes.push(new THREE.Path(arch(w - thickness * 2, h - thickness, new THREE.Path()).getPoints(14)));
-  return outer;
 }
